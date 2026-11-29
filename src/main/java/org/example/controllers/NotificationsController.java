@@ -7,10 +7,7 @@ import org.example.repositories.UserRepository;
 import org.example.services.NotificationService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -60,5 +57,17 @@ public class NotificationsController {
         }
 
         return notificationService.getUserNotifications(userId);
+    }
+
+    @PatchMapping("/{notificationId}/read")
+    public NotificationResponse markAsRead(
+            @PathVariable Long notificationId,
+            Authentication authentication
+    ) {
+
+        User user = userRepository.findByEmail(authentication.getName())
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        return notificationService.markAsRead(notificationId, user.getId());
     }
 }

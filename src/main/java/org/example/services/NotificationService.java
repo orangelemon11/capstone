@@ -1,10 +1,12 @@
 package org.example.services;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.example.dto.NotificationResponse;
 import org.example.models.Notification;
 import org.example.repositories.NotificationRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -34,6 +36,26 @@ public class NotificationService {
                 .stream()
                 .map(this::toResponse)
                 .toList();
+    }
+
+    @Transactional
+    public NotificationResponse markAsRead(Long notificationId, Long currentUserId) {
+
+        Notification notification = notificationRepository.findById(notificationId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Notification not found"
+                ));
+
+        if (!notification.getUser().getId().equals(currentUserId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+        }
+
+        notification.setRead(true);
+
+        Notification saved = notificationRepository.save(notification);
+
+        return toResponse(saved);
     }
 
     private NotificationResponse toResponse(Notification not) {

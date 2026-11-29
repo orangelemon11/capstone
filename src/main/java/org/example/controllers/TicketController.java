@@ -4,12 +4,15 @@ package org.example.controllers;
 import org.apache.coyote.Response;
 import org.example.dto.*;
 import org.example.models.*;
+import org.example.repositories.AgentRepository;
+import org.example.repositories.CustomerRepository;
 import org.example.repositories.TicketAssignmentHistoryRepository;
 import org.example.repositories.UserRepository;
 import org.example.services.ChatMessageService;
 import org.example.services.TicketService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.graphql.GraphQlProperties;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.web.bind.annotation.*;
@@ -25,16 +28,22 @@ public class TicketController {
     TicketService ticketService;
     private final ChatMessageService chatService;
     private final UserRepository userRepository;
+    private final CustomerRepository customerRepository;
+    private final AgentRepository agentRepository;
     private static final Logger log = LoggerFactory.getLogger(TicketController.class);
 
     public TicketController(
             TicketService ticketService,
             ChatMessageService chatService,
-            UserRepository userRepository
+            UserRepository userRepository,
+            CustomerRepository customerRepository,
+            AgentRepository agentRepository
     ){
         this.chatService = chatService;
         this.ticketService = ticketService;
         this.userRepository = userRepository;
+        this.customerRepository = customerRepository;
+        this.agentRepository = agentRepository;
     }
 
     @GetMapping
@@ -101,7 +110,7 @@ public class TicketController {
         log.info("User role: {}", user.getRole());
 
         TicketResponse ticket = ticketService.getById(id)
-                .orElseThrow(() -> new RuntimeException("Ticket not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found"));
 
         if (user.getRole() == UserRole.CUSTOMER) {
             if(!ticketService.isTicketOwner(ticket.id(), user.getId())) {
@@ -119,10 +128,33 @@ public class TicketController {
     }
 
     @PostMapping
-    public Ticket createTicket(@RequestBody CreateTicketResponse request){
+    public TicketResponse createTicket(
+            @RequestBody CreateTicketResponse request,
+            Authentication authentication
+    ){
+
+        User user = userRepository.findByEmail(authentication.getName())
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        if(user.getRole() == UserRole.ADMIN || user.getRole() == UserRole.AGENT) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot create a ticket");
+        }
+        else if(user.getRole() == UserRole.CUSTOMER) {
+            Long customerUserId = user.getId();
+
+            Customer customer = customerRepository.findByUser_Id(customerUserId)
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.NOT_FOUND,
+                            "Customer not found"
+                    ));
+
+            if(!customer.getUser().getId().equals(user.getId())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot create tickets as this person");
+            }
+        }
 
         return ticketService.createTicket(
-                request.customerId(),
+                user.getId(),
                 request.title(),
                 request.description(),
                 request.priority(),
@@ -164,6 +196,9 @@ public class TicketController {
             if(!ticketService.isAssignedAgent(id, user.getId()))
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "One can change only its own tickets!");
         }
+        else if(user.getRole() == UserRole.CUSTOMER) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+        }
 
         return ticketService.assingAgent(id, request.agentId(), user.getId());
     }
@@ -192,22 +227,69 @@ public class TicketController {
 
     @GetMapping("/agent/{agentId}")
     public List<TicketResponse> getByAgentId(
-            @PathVariable Long agentId
+            @PathVariable Long agentId,
+            Authentication authentication
     ) {
+
+        User user = userRepository.findByEmail(authentication.getName())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+        if(user.getRole() == UserRole.CUSTOMER) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+        }
+        else if (user.getRole() == UserRole.AGENT) {
+            Agent requestAgent = agentRepository.findByUser_Id(user.getId())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Agent not found"));
+
+            if(!requestAgent.getId().equals(agentId)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+            }
+        }
         return ticketService.getByAgentId(agentId);
     }
 
     @GetMapping("/customer/{customerId}")
     public List<TicketResponse> getByCustomerId(
-            @PathVariable Long customerId
+            @PathVariable Long customerId,
+            Authentication authentication
     ) {
+
+        User user = userRepository.findByEmail(authentication.getName())
+                .orElseThrow(() -> new RuntimeException("User not foudn"));
+
+        if(user.getRole() == UserRole.AGENT) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+        }
+        if(user.getRole() == UserRole.CUSTOMER) {
+            Customer customerByUser = customerRepository.findByUser_Id(user.getId())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+            if(!customerByUser.getId().equals(customerId)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+            }
+        }
         return ticketService.getByCustomerId(customerId);
     }
 
     @GetMapping("/{id}/history")
     public List<TicketStatusHistoryResponse> getStatusHistory(
-            @PathVariable Long id
+            @PathVariable Long id,
+            Authentication authentication
     ) {
+
+        User user = userRepository.findByEmail(authentication.getName())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+        if(user.getRole() == UserRole.CUSTOMER) {
+            if(!ticketService.isTicketOwner(id, user.getId())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+            }
+        }
+        else if(user.getRole() == UserRole.AGENT) {
+            if(!ticketService.isAssignedAgent(id, user.getId())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+            }
+        }
         return ticketService.getHistory(id);
     }
 
@@ -298,7 +380,15 @@ public class TicketController {
     }
 
     @GetMapping("/stats")
-    public TicketStatsResponse getTicketStats() {
+    public TicketStatsResponse getTicketStats(
+            Authentication authentication
+    ) {
+        User user = userRepository.findByEmail(authentication.getName())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+        if(user.getRole() != UserRole.ADMIN && user.getRole() != UserRole.AGENT) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+        }
         return ticketService.getTicketStats();
     }
 
@@ -311,7 +401,7 @@ public class TicketController {
             Long agentId
     ){}
     private record CreateTicketResponse(
-            Long customerId,
+            Long currentUserId,
             String title,
             String description,
             TicketPriority priority,

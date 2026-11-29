@@ -7,6 +7,7 @@ import org.example.dto.TicketStatsResponse;
 import org.example.dto.TicketStatusHistoryResponse;
 import org.example.models.*;
 import org.example.repositories.*;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,6 +16,7 @@ import java.util.List;
 import java.util.Optional;
 
 import org.example.models.Agent;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class TicketService {
@@ -58,8 +60,8 @@ public class TicketService {
 
 
     @Transactional
-    public Ticket createTicket(
-            Long customerId,
+    public TicketResponse createTicket(
+            Long currentUserId,
             String title,
             String description,
             TicketPriority priority,
@@ -67,8 +69,13 @@ public class TicketService {
     ) {
 
         Ticket ticket = new Ticket();
-        Customer customer = customerRepository.findById(customerId)
-                .orElseThrow(() -> new RuntimeException("Customer not found"));
+
+        Customer customer = customerRepository.findByUser_Id(currentUserId)
+                        .orElseThrow(() -> new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Customer not found"
+                                )
+                        );
 
         ticket.setTitle(title);
         ticket.setDescription(description);
@@ -78,7 +85,9 @@ public class TicketService {
         ticket.setAssignedAgent(null);
         ticket.setCustomer(customer);
 
-        return ticketRepository.save(ticket);
+
+        Ticket saved = ticketRepository.save(ticket);
+        return toResponse(saved);
     }
 
     @Transactional
@@ -296,6 +305,7 @@ public class TicketService {
                 history.getChangedAt()
         );
     }
+
 
     private TicketAssignmentHistoryResponse toAssignmentHistoryResponse(
             TicketAssignmentHistory history
