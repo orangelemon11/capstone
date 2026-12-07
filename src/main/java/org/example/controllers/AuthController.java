@@ -1,12 +1,11 @@
 package org.example.controllers;
 
 
+import jakarta.validation.Valid;
 import org.example.dto.RegisterRequest;
 import org.example.services.AuthService;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -21,7 +20,10 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public void register(@RequestBody RegisterRequest request) {
+    @ResponseStatus(HttpStatus.CREATED)
+    public void register(
+            @Valid @RequestBody RegisterRequest request
+    ) {
         authService.register(request);
     }
 

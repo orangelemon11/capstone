@@ -6,11 +6,13 @@ import org.example.models.User;
 import org.example.models.UserRole;
 import org.example.repositories.UserRepository;
 import org.example.repositories.CustomerRepository;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class AuthService {
@@ -35,8 +37,11 @@ public class AuthService {
     @Transactional
     public void register(RegisterRequest request) {
 
-        if(userRepository.findByEmail(request.email()).isPresent()) {
-            throw new RuntimeException("An user with this email already exists");
+        if (userRepository.existsByEmail(request.email())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Email already exists"
+            );
         }
 
         User user = new User();

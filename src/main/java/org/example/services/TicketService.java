@@ -249,20 +249,41 @@ public class TicketService {
     }
 
     public List<TicketResponse> getByCustomerUser(Long userId) {
-
-        return ticketRepository.findAll()
+        return ticketRepository.findByCustomer_User_Id(userId)
                 .stream()
-                .filter(ticket -> ticket.getCustomer().getUser().getId().equals(userId))
                 .map(this::toResponse)
                 .toList();
-
     }
 
     public List<TicketResponse> getByAgentUser(Long userId) {
-        return ticketRepository.findAll()
+        return ticketRepository.findByAssignedAgent_User_Id(userId)
                 .stream()
-                .filter(ticket -> ticket.getAssignedAgent() != null)
-                .filter(ticket -> ticket.getAssignedAgent().getUser().getId().equals(userId))
+                .map(this::toResponse)
+                .toList();
+    }
+
+    public List<TicketResponse> getTicketsForUser(
+            User user,
+            TicketStatus status
+    ) {
+        List<Ticket> tickets = switch (user.getRole()) {
+
+            case CUSTOMER -> status == null
+                    ? ticketRepository.findByCustomer_User_Id(user.getId())
+                    : ticketRepository.findByCustomer_User_IdAndStatus(
+                    user.getId(), status);
+
+            case AGENT -> status == null
+                    ? ticketRepository.findByAssignedAgent_User_Id(user.getId())
+                    : ticketRepository.findByAssignedAgent_User_IdAndStatus(
+                    user.getId(), status);
+
+            case ADMIN -> status == null
+                    ? ticketRepository.findAll()
+                    : ticketRepository.findByStatus(status);
+        };
+
+        return tickets.stream()
                 .map(this::toResponse)
                 .toList();
     }
