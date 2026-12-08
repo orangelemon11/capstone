@@ -118,7 +118,7 @@ public class TicketController {
 
         ticketAccessService.checkTicketManagementAccess(id, user);
 
-        return ticketService.assingAgent(id, request.agentId(), user.getId());
+        return ticketService.assignAgent(id, request.agentId(), user.getId());
     }
 
     @GetMapping("/{id}/assigned-history")

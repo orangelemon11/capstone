@@ -1,6 +1,7 @@
 package org.example.controllers;
 
 
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.example.dto.RegisterRequest;
 import org.example.services.AuthService;
@@ -20,6 +21,7 @@ public class AuthController {
     }
 
     @PostMapping("/register")
+    @Operation(security = {})
     @ResponseStatus(HttpStatus.CREATED)
     public void register(
             @Valid @RequestBody RegisterRequest request

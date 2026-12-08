@@ -27,7 +27,7 @@ public class TicketService {
     private final TicketStatusHistoryRepository ticketStatusHistoryRepository;
     private final UserRepository userRepository;
     private final NotificationRepository notificationRepository;
-    public final TicketAssignmentHistoryRepository ticketAssignmentHistoryRepository;
+    private final TicketAssignmentHistoryRepository ticketAssignmentHistoryRepository;
 
     public TicketService(
             TicketRepository ticketRepository,
@@ -93,7 +93,10 @@ public class TicketService {
     @Transactional
     public TicketResponse updateStatus(Long ticketId, TicketStatus status, Long changeByUserId) {
         Ticket ticket = ticketRepository.findById(ticketId)
-                .orElseThrow(() -> new RuntimeException("Ticket not found"));
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Ticket not found"
+                ));
 
         TicketStatus oldStatus = ticket.getStatus();
 
@@ -130,10 +133,13 @@ public class TicketService {
     }
 
     @Transactional
-    public TicketResponse assingAgent(Long ticketId, Long agentId, Long changedByUserId) {
+    public TicketResponse assignAgent(Long ticketId, Long agentId, Long changedByUserId) {
 
         Ticket ticket = ticketRepository.findById(ticketId)
-                .orElseThrow(() -> new RuntimeException("Ticket nout found"));
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Ticket not found"
+                ));
 
         Agent agent = agentRepository.findById(agentId)
                 .orElseThrow( ()-> new RuntimeException("Agent not found"));
@@ -204,7 +210,10 @@ public class TicketService {
     public List<TicketStatusHistoryResponse> getHistory(Long ticketId) {
 
         if (!ticketRepository.existsById(ticketId)) {
-            throw new RuntimeException("Ticket history not found");
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Ticket not found"
+            );
         }
 
         return ticketStatusHistoryRepository.findByTicketIdOrderByChangedAtAsc(ticketId)
@@ -216,7 +225,10 @@ public class TicketService {
     public boolean isTicketOwner(Long ticketId, Long userId) {
 
         Ticket ticket = ticketRepository.findById(ticketId)
-                .orElseThrow(() -> new RuntimeException("Ticket not found!"));
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Ticket not found"
+                ));
 
         return ticket.getCustomer().getUser().getId().equals(userId);
     }
@@ -224,7 +236,10 @@ public class TicketService {
     public boolean isAssignedAgent(Long ticketId, Long userId) {
 
         Ticket ticket = ticketRepository.findById(ticketId)
-                .orElseThrow(() -> new RuntimeException("Ticket not found!"));
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Ticket not found"
+                ));
 
         if (ticket.getAssignedAgent() == null)
             return false;
@@ -289,6 +304,14 @@ public class TicketService {
     }
 
     public List<TicketAssignmentHistoryResponse> getAssignmentHistory(Long ticketId) {
+
+        if (!ticketRepository.existsById(ticketId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Ticket not found"
+            );
+        }
+
         return ticketAssignmentHistoryRepository.findByTicket_Id(ticketId)
                 .stream()
                 .map(this::toAssignmentHistoryResponse)

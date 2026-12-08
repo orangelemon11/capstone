@@ -4,9 +4,11 @@ package org.example.controllers;
 import org.example.dto.NotificationResponse;
 import org.example.models.User;
 import org.example.repositories.UserRepository;
+import org.example.services.CurrentUserService;
 import org.example.services.NotificationService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -17,14 +19,14 @@ import java.util.List;
 public class NotificationsController {
 
     private final NotificationService notificationService;
-    private final UserRepository userRepository;
+    private final CurrentUserService currentUserService;
 
     public NotificationsController(
             NotificationService notificationService,
-            UserRepository userRepository
+            CurrentUserService currentUserService
     ) {
         this.notificationService = notificationService;
-        this.userRepository = userRepository;
+        this.currentUserService = currentUserService;
     }
 
     @GetMapping("/user/{userId}/unread")
@@ -33,8 +35,7 @@ public class NotificationsController {
             Authentication authentication
     ) {
 
-        User user = userRepository.findByEmail(authentication.getName())
-                .orElseThrow(() -> new RuntimeException("User not found"));
+        User user = currentUserService.getCurrentUser(authentication);
 
         if(!user.getId().equals(userId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
@@ -49,8 +50,7 @@ public class NotificationsController {
             Authentication authentication
     ) {
 
-        User user = userRepository.findByEmail(authentication.getName())
-                .orElseThrow(() -> new RuntimeException("User not found"));
+        User user = currentUserService.getCurrentUser(authentication);
 
         if(!user.getId().equals(userId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
@@ -64,9 +64,7 @@ public class NotificationsController {
             @PathVariable Long notificationId,
             Authentication authentication
     ) {
-
-        User user = userRepository.findByEmail(authentication.getName())
-                .orElseThrow(() -> new RuntimeException("User not found"));
+        User user = currentUserService.getCurrentUser(authentication);
 
         return notificationService.markAsRead(notificationId, user.getId());
     }
