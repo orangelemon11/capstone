@@ -45,13 +45,16 @@ public class ChatMessageService {
             String message
     ) {
         Ticket ticket = ticketRepository.findById(ticketId)
-                .orElseThrow(()->new RuntimeException("Ticket not found"));
+                .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found"));
 
         User user = userRepository.findById(senderUserId)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 
         if (message == null || message.isBlank()) {
-            throw new IllegalArgumentException("Message is blank");
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Message is blank"
+            );
         }
 
         if(ticket.getAssignedAgent() != null) {
@@ -68,7 +71,10 @@ public class ChatMessageService {
             } else if (senderUserId.equals(customerUserId)) {
                 notif.setUser(agentUser);
             } else {
-                throw new RuntimeException("Wrong sender id");
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "Access denied"
+                );
             }
 
             notif.setTitle(String.format("new update on the ticket with id: #" + ticketId));
@@ -96,7 +102,7 @@ public class ChatMessageService {
     public List<ChatMessageResponse> getMessages(Long ticketId) {
 
         if (!ticketRepository.existsById(ticketId)) {
-            throw new RuntimeException("Ticket not found");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found");
         }
 
         return chatMessageRepository.findByTicketIdOrderBySentAtAsc(ticketId)

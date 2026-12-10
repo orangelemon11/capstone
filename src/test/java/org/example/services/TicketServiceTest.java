@@ -11,6 +11,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import org.mockito.ArgumentCaptor;
 
 import java.util.Optional;
 
@@ -35,6 +36,12 @@ public class TicketServiceTest {
 
     @Mock
     private TicketStatusHistoryRepository ticketStatusHistoryRepository;
+
+    @Mock
+    private AgentRepository agentRepository;
+
+    @Mock
+    private TicketAssignmentHistoryRepository ticketAssignmentHistoryRepository;
 
     @InjectMocks
     private TicketService ticketService;
@@ -255,4 +262,146 @@ public class TicketServiceTest {
         verify(notificationRepository, never()).save(any(Notification.class));
 
     }
+
+    @Test
+    void shouldThrowExceptionWhenUpdatingNonExistingTicket() {
+        when(ticketRepository.findById(999L))
+                .thenReturn(Optional.empty());
+
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> ticketService.updateStatus(
+                        999L,
+                        TicketStatus.IN_PROGRESS,
+                        3L
+                )
+        );
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+
+        verify(ticketRepository, never()).save(any(Ticket.class));
+        verify(ticketStatusHistoryRepository, never()).save(any(TicketStatusHistory.class));
+        verify(notificationRepository, never()).save(any(Notification.class));
+    }
+
+    @Test
+    void shouldAssignTicketToAnotherAgent() {
+
+        User piotr = new User();
+        piotr.setId(3L);
+
+        Agent previousAgent = new Agent();
+        previousAgent.setId(1L);
+        previousAgent.setUser(piotr);
+
+        User kasia = new User();
+        kasia.setId(4L);
+
+        Agent newAgent = new Agent();
+        newAgent.setId(2L);
+        newAgent.setUser(kasia);
+
+        ticket.setAssignedAgent(previousAgent);
+
+        when(ticketRepository.findById(10L))
+                .thenReturn(Optional.of(ticket));
+
+        when(agentRepository.findById(2L))
+                .thenReturn(Optional.of(newAgent));
+
+        when(userRepository.findById(3L))
+                .thenReturn(Optional.of(piotr));
+
+        when(ticketRepository.save(any(Ticket.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        TicketResponse response = ticketService.assignAgent(
+                10L,
+                2L,
+                3L
+        );
+
+        assertEquals(2L, response.assignedAgentId());
+
+        ArgumentCaptor<TicketAssignmentHistory> historyArgumentCaptor =
+                ArgumentCaptor.forClass(TicketAssignmentHistory.class);
+
+        verify(ticketRepository).save(any(Ticket.class));
+        verify(notificationRepository).save(any(Notification.class));
+
+        verify(ticketAssignmentHistoryRepository).save(historyArgumentCaptor.capture());
+
+        TicketAssignmentHistory history = historyArgumentCaptor.getValue();
+
+        assertEquals(1L, history.getPreviousAgent().getId());
+        assertEquals(2L, history.getNewAgent().getId());
+        assertEquals(3L, history.getChangedBy().getId());
+        assertEquals(10L, history.getTicket().getId());
+        assertNotNull(history.getChangedAt());
+    }
+
+    @Test
+    void shouldNotAssignAgentWhenAgentIsTheSame() {
+
+        User piotr = new User();
+        piotr.setId(3L);
+
+        Agent agent = new Agent();
+        agent.setId(1L);
+        agent.setUser(piotr);
+
+        ticket.setAssignedAgent(agent);
+
+        when(ticketRepository.findById(10L))
+                .thenReturn(Optional.of(ticket));
+
+        when(agentRepository.findById(1L))
+                .thenReturn(Optional.of(agent));
+
+        TicketResponse response = ticketService.assignAgent(
+                10L,
+                1L,
+                3L
+        );
+
+        assertEquals(1L, response.assignedAgentId());
+
+        verify(ticketRepository, never()).save(any(Ticket.class));
+
+        verify(ticketAssignmentHistoryRepository, never())
+                .save(any(TicketAssignmentHistory.class));
+
+        verify(notificationRepository, never())
+                .save(any(Notification.class));
+
+    }
+
+    @Test
+    void shouldThrowExceptionWhenAgentNotFound() {
+
+        when(ticketRepository.findById(10L))
+                .thenReturn(Optional.of(ticket));
+
+        when(agentRepository.findById(999L))
+                .thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> ticketService.assignAgent(10L, 999L, 3L)
+        );
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+
+        verify(ticketRepository, never()).save(any(Ticket.class));
+
+        verify(ticketAssignmentHistoryRepository, never())
+                .save(any(TicketAssignmentHistory.class));
+
+        verify(notificationRepository, never())
+                .save(any(Notification.class));
+
+
+    }
+
 }

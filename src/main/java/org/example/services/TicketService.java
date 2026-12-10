@@ -142,7 +142,10 @@ public class TicketService {
                 ));
 
         Agent agent = agentRepository.findById(agentId)
-                .orElseThrow( ()-> new RuntimeException("Agent not found"));
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Agent not found"
+                ));
 
         Agent currentAgent = ticket.getAssignedAgent();
 
