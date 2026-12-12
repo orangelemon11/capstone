@@ -119,4 +119,28 @@ class AuthServiceTest {
         verify(customerRepository, never()).save(any(Customer.class));
         verify(passwordEncoder, never()).encode(anyString());
     }
+
+    @Test
+    void shouldThrowExceptionWhenPasswordExceeds72Bytes() {
+
+        RegisterRequest request = new RegisterRequest(
+                "test@example.com",
+                "ą".repeat(40),
+                "Jan",
+                "Kowalski",
+                "Test Company",
+                "123456789"
+        );
+
+        when(userRepository.existsByEmail(request.email()))
+                .thenReturn(false);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> authService.register(request)
+        );
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        assertEquals("Password is too long", exception.getReason());
+    }
 }

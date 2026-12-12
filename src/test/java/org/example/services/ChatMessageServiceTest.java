@@ -170,4 +170,86 @@ public class ChatMessageServiceTest {
         verify(chatMessageRepository, never()).save(any(ChatMessage.class));
 
     }
+
+    @Test
+    void shouldThrowExceptionWhenOutsiderMarksAsRead() {
+
+        ChatMessage chatMessage = new ChatMessage();
+        chatMessage.setId(5L);
+        chatMessage.setTicket(ticket);
+        chatMessage.setSenderUser(customerUser);
+        chatMessage.setMessage("Test");
+        chatMessage.setRead(false);
+
+        when(chatMessageRepository.findById(5L))
+                .thenReturn(Optional.of(chatMessage));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> chatMessageService.markAsRead(10L, 5L, 99L)
+        );
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+
+        assertFalse(chatMessage.getRead());
+
+        verify(chatMessageRepository, never()).save(any(ChatMessage.class));
+    }
+
+    @Test
+    void shouldSendMessageWhenTicketHasNoAssignedAgent() {
+
+        ticket.setAssignedAgent(null);
+
+        when(ticketRepository.findById(10L))
+                .thenReturn(Optional.of(ticket));
+
+        when(userRepository.findById(1L))
+                .thenReturn(Optional.of(customerUser));
+
+        when(chatMessageRepository.save(any(ChatMessage.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        ChatMessageResponse response = chatMessageService.sendMessage(
+                10L,
+                1L,
+                "I need help"
+        );
+
+        assertEquals("I need help", response.message());
+        assertFalse(response.read());
+
+        verify(chatMessageRepository).save(any(ChatMessage.class));
+        verify(notificationRepository, never()).save(any(Notification.class));
+    }
+
+    @Test
+    void shouldThrowExceptionWhenOutsiderSendsMessage() {
+
+        ticket.setAssignedAgent(null);
+
+        User outsider = new User();
+        outsider.setId(99L);
+
+        when(ticketRepository.findById(10L))
+                .thenReturn(Optional.of(ticket));
+
+        when(userRepository.findById(99L))
+                .thenReturn(Optional.of(outsider));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> chatMessageService.sendMessage(
+                        10L,
+                        99L,
+                        "I need help"
+                )
+        );
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+
+        verify(chatMessageRepository, never()).save(any(ChatMessage.class));
+        verify(notificationRepository, never()).save(any(Notification.class));
+
+    }
 }

@@ -16,6 +16,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -135,6 +136,7 @@ public class TicketControllerIntegrationTest {
             """;
 
         mockMvc.perform(post("/api/tickets")
+                        .with(csrf().asHeader())
                         .with(httpBasic(
                                 "customer@test.example",
                                 "Test1234!"
@@ -144,7 +146,7 @@ public class TicketControllerIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.message").value("Validation failed"))
-                .andExpect(jsonPath("$.errors.title").exists());;
+                .andExpect(jsonPath("$.errors.title").exists());
 
     }
     @Test
@@ -159,6 +161,51 @@ public class TicketControllerIntegrationTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.message").value("Ticket not found"));
+    }
+
+    @Test
+    void shouldReturnForbiddenWhenCsrfTokenIsMissing() throws Exception {
+
+        String json = """
+            {
+                "title": "Internet problem",
+                "description": "Internet is not working",
+                "priority": "HIGH",
+                "category": "NETWORK"
+            }
+            """;
+
+        mockMvc.perform(post("/api/tickets")
+                        .with(httpBasic(
+                                "customer@test.example",
+                                "Test1234!"
+                        ))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isForbidden());
+    }
+
+
+    @Test
+    void shouldReturnForbiddenWhenCsrfTokenIsInvalid() throws Exception {
+        String json = """
+            {
+                "title": "Internet problem",
+                "description": "Internet is not working",
+                "priority": "HIGH",
+                "category": "NETWORK"
+            }
+            """;
+
+        mockMvc.perform(post("/api/tickets")
+                        .with(csrf().asHeader().useInvalidToken())
+                        .with(httpBasic(
+                                "customer@test.example",
+                                "Test1234!"
+                        ))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isForbidden());
     }
 
 }

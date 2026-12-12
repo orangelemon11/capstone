@@ -14,24 +14,23 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.nio.charset.StandardCharsets;
+
 @Service
 public class AuthService {
 
     private final UserRepository userRepository;
     private final CustomerRepository customerRepository;
     private final PasswordEncoder passwordEncoder;
-    private final AuthenticationManager authenticationManager;
 
     public AuthService(
             UserRepository userRepository,
             CustomerRepository customerRepository,
-            PasswordEncoder passwordEncoder,
-            AuthenticationManager authenticationManager
+            PasswordEncoder passwordEncoder
     ) {
         this.userRepository = userRepository;
         this.customerRepository = customerRepository;
         this.passwordEncoder = passwordEncoder;
-        this.authenticationManager = authenticationManager;
     }
 
     @Transactional
@@ -41,6 +40,13 @@ public class AuthService {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Email already exists"
+            );
+        }
+
+        if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Password is too long"
             );
         }
 

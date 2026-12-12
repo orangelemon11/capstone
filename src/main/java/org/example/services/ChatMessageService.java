@@ -57,20 +57,26 @@ public class ChatMessageService {
             );
         }
 
+        boolean isCustomer = ticket.getCustomer().getUser().getId().equals(senderUserId);
+        boolean isAgent = ticket.getAssignedAgent() != null && ticket.getAssignedAgent().getUser().getId().equals(senderUserId);
+
+        if (!isCustomer && !isAgent) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Access denied"
+            );
+        }
+
         if(ticket.getAssignedAgent() != null) {
             Notification notif = new Notification();
 
-            Long agentUserId = ticket.getAssignedAgent().getUser().getId();
-            User agentUser = ticket.getAssignedAgent().getUser();
-
-            Long customerUserId = ticket.getCustomer().getUser().getId();
-            User customerUser = ticket.getCustomer().getUser();
-
-            if(senderUserId.equals(agentUserId)) {
-                notif.setUser(customerUser);
-            } else if (senderUserId.equals(customerUserId)) {
-                notif.setUser(agentUser);
-            } else {
+            if(isAgent) {
+                notif.setUser(ticket.getCustomer().getUser());
+            }
+            else if (isCustomer) {
+                notif.setUser(ticket.getAssignedAgent().getUser());
+            }
+            else {
                 throw new ResponseStatusException(
                         HttpStatus.FORBIDDEN,
                         "Access denied"
@@ -132,6 +138,17 @@ public class ChatMessageService {
         if (!ticket.getId().equals(ticketId)) {
             logger.error("Wrong ticket id");
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Message not found");
+        }
+
+        boolean isCustomer = ticket.getCustomer()
+                .getUser().getId().equals(changedById);
+
+        boolean isAgent = ticket.getAssignedAgent() != null
+                && ticket.getAssignedAgent()
+                .getUser().getId().equals(changedById);
+
+        if(!isAgent && !isCustomer) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
         }
 
         chatMessage.setRead(true);
